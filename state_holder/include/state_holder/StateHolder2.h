@@ -1,6 +1,7 @@
 #ifndef STATEHOLDER2_H
 #define STATEHOLDER2_H
 
+#include <atomic>
 #include <memory>
 #include <rtm/CorbaPort.h>
 #include <rtm/DataFlowComponentBase.h>
@@ -35,6 +36,8 @@ class StateHolder2 : public RTC::DataFlowComponentBase {
     void wait(CORBA::Double tm);
 
   protected:
+    RTC::TimedDoubleSeq m_posture;
+    RTC::InPort<RTC::TimedDoubleSeq> m_postureIn;
     RTC::TimedDoubleSeq m_currentQ;
     RTC::InPort<RTC::TimedDoubleSeq> m_currentQIn;
     RTC::InPort<RTC::TimedDoubleSeq> m_qIn;
@@ -73,7 +76,8 @@ class StateHolder2 : public RTC::DataFlowComponentBase {
   private:
     int m_timeCount;
     sem_t m_waitSem, m_timeSem;
-    bool m_requestGoActual;
+    std::atomic<bool> m_requestGoActual{false};
+    size_t m_numJoints = 0;
     double m_dt;
     int dummy;
 };

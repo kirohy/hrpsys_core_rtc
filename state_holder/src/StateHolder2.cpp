@@ -5,6 +5,7 @@
 #include <rtm/CorbaNaming.h>
 #include <state_holder/StateHolder2.h>
 #include <time.h>
+#include "Posture.h"
 
 // clang-format off
 static const char *stateholder2_spec[] = {
@@ -22,7 +23,8 @@ static const char *stateholder2_spec[] = {
 // clang-format on
 
 StateHolder2::StateHolder2(RTC::Manager *manager)
-    : RTC::DataFlowComponentBase(manager), m_currentQIn("currentQIn", m_currentQ), m_qIn("qIn", m_q),
+    : RTC::DataFlowComponentBase(manager), m_postureIn("postureIn", m_posture),
+      m_currentQIn("currentQIn", m_currentQ), m_qIn("qIn", m_q),
       m_tqIn("tqIn", m_tq), m_basePosIn("basePosIn", m_basePos), m_baseRpyIn("baseRpyIn", m_baseRpy),
       m_zmpIn("zmpIn", m_zmp), m_optionalDataIn("optionalDataIn", m_optionalData), m_qOut("qOut", m_q),
       m_tqOut("tqOut", m_tq), m_basePosOut("basePosOut", m_basePos), m_baseRpyOut("baseRpyOut", m_baseRpy),
@@ -32,8 +34,6 @@ StateHolder2::StateHolder2(RTC::Manager *manager)
 
     m_service0.setComponent(this);
     m_service1.setComponent(this);
-    m_requestGoActual = false;
-
     sem_init(&m_waitSem, 0, 0);
     sem_init(&m_timeSem, 0, 0);
 }
@@ -44,6 +44,7 @@ StateHolder2::~StateHolder2() {}
 RTC::ReturnCode_t StateHolder2::onInitialize() {
     RTC_INFO_STREAM("onInitialize()");
     // Set InPort buffers
+    addInPort("postureIn", m_postureIn);
     addInPort("currentQIn", m_currentQIn);
     addInPort("qIn", m_qIn);
     addInPort("tqIn", m_tqIn);
@@ -103,6 +104,7 @@ RTC::ReturnCode_t StateHolder2::onInitialize() {
         RTC_INFO_STREAM("successed to load model [" << body_filename << "]");
     }
 
+    m_numJoints = robot->numJoints();
     cnoid::LinkPtr li  = robot->rootLink();
     cnoid::Vector3 p   = li->offsetTranslation();
     cnoid::Matrix3 R   = li->offsetRotation().matrix();
@@ -185,9 +187,18 @@ RTC::ReturnCode_t StateHolder2::onExecute(RTC::UniqueId ec_id) {
         tm.nsec = ts.tv_nsec;
     }
 
-    if (m_qIn.isNew()) { m_qIn.read(); }
-    if (m_tqIn.isNew()) { m_tqIn.read(); }
-    if (m_requestGoActual || (m_q.data.length() == 0 && m_currentQ.data.length() > 0)) {
+    const bool goActual = m_requestGoActual.exchange(false);
+    bool hasCommand = false;
+    auto readCommand = [&hasCommand](auto &port) {
+        if (port.isNew()) {
+            hasCommand = true;
+            port.read();
+        }
+    };
+    readCommand(m_qIn);
+    readCommand(m_tqIn);
+    const bool reset = goActual || (m_q.data.length() == 0 && m_currentQ.data.length() > 0);
+    if (reset) {
         m_q = m_currentQ;
         if (m_q.data.length() != m_tq.data.length()) {
             m_tq.data.length(m_q.data.length());
@@ -202,21 +213,17 @@ RTC::ReturnCode_t StateHolder2::onExecute(RTC::UniqueId ec_id) {
         }
     }
 
-    if (m_requestGoActual) {
-        m_requestGoActual = false;
-        sem_post(&m_waitSem);
-    }
+    if (goActual) sem_post(&m_waitSem);
 
-    if (m_basePosIn.isNew()) { m_basePosIn.read(); }
+    readCommand(m_basePosIn);
+    readCommand(m_baseRpyIn);
+    readCommand(m_zmpIn);
+    readCommand(m_optionalDataIn);
+    for (auto &port : m_wrenchesIn) readCommand(*port);
 
-    if (m_baseRpyIn.isNew()) { m_baseRpyIn.read(); }
-
-    if (m_zmpIn.isNew()) { m_zmpIn.read(); }
-
-    if (m_optionalDataIn.isNew()) { m_optionalDataIn.read(); }
-
-    for (size_t i = 0; i < m_wrenchesIn.size(); i++) {
-        if (m_wrenchesIn[i]->isNew()) { m_wrenchesIn[i]->read(); }
+    // 同じ周期の通常指令・初期化を優先し、競合した姿勢は次周期へ持ち越さない。
+    if (m_postureIn.isNew() && m_postureIn.read()) {
+        state_holder::applyPosture(m_posture, m_numJoints, reset || hasCommand, m_q, m_basePos, m_baseRpy, m_zmp);
     }
 
     double *a        = m_baseTform.data.get_buffer();
