@@ -14,5 +14,4 @@
   <depend>rtmbuild2</depend>
   <depend>choreonoid</depend>
   <depend>hrpsys_shm_controller</depend>
-  <exec_depend>hrpsys_ros_interface</exec_depend>
 </package>
