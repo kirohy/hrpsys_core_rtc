@@ -9,7 +9,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-#include <jaxon_shm_controller/iob.h>
+#include <hrpsys_shm_controller/iob.h>
 #include <robot_hardware/robot.h>
 
 #define CALIB_COUNT (10 * 200)

@@ -2,7 +2,7 @@ add_definitions(-Wno-deprecated)
 add_definitions(-DROBOT_IOB_VERSION=4)
 
 find_package(catkin REQUIRED COMPONENTS
-  jaxon_shm_controller
+  hrpsys_shm_controller
 )
 find_package(choreonoid REQUIRED)
 

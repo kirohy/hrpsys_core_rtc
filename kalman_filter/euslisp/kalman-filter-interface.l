@@ -1,4 +1,4 @@
-(require "package://jaxon_ros_interface/euslisp/rtm-ros-robot-interface.l")
+(require "package://hrpsys_ros_interface/euslisp/rtm-ros-robot-interface.l")
 (ros::load-ros-manifest "kalman_filter")
 (instance rtm-ros-robot-interface :define-all-ROSBridge-srv-methods :ros-pkg-name "kalman_filter")
 

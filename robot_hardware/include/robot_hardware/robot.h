@@ -8,7 +8,7 @@
 #include <cnoid/EigenUtil>
 #include <cnoid/ForceSensor>
 #include <cnoid/RateGyroSensor>
-#include <jaxon_shm_controller/iob.h>
+#include <hrpsys_shm_controller/iob.h>
 #include <semaphore.h>
 
 enum { RLEG, LLEG };
